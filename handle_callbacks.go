@@ -111,6 +111,7 @@ func clampIntToInt32(value int) int32 {
 }
 
 // SetAnswerInt sets the question's "answer" field. The meaning depends on q.Type.
+//
 //go:nocheckptr
 func (q Question) SetAnswerInt(answer int) {
 	if q.Ptr == 0 {

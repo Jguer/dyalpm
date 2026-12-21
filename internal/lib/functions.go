@@ -19,6 +19,7 @@ func CString(s string) []byte {
 
 // PtrToString copies a C string into a Go string.
 // It copies so the result stays valid after libalpm frees or reuses the memory.
+//
 //go:nocheckptr
 func PtrToString(ptr uintptr) string {
 	if ptr == 0 {

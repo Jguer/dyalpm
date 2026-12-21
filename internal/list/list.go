@@ -35,6 +35,7 @@ func (l *List) Ptr() uintptr {
 }
 
 // Data returns the data pointer from the list node
+//
 //go:nocheckptr
 func (l *List) Data() uintptr {
 	if l.ptr == 0 {
@@ -44,6 +45,7 @@ func (l *List) Data() uintptr {
 }
 
 // Next returns the next node in the list
+//
 //go:nocheckptr
 func (l *List) Next() *List {
 	if l.ptr == 0 {
