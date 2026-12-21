@@ -2,7 +2,6 @@ package dyalpm
 
 import (
 	stderrors "errors"
-	"runtime"
 	"sync"
 	"unsafe"
 
@@ -111,6 +110,7 @@ func clampIntToInt32(value int) int32 {
 }
 
 // SetAnswerInt sets the question's "answer" field. The meaning depends on q.Type.
+//
 //go:nocheckptr
 func (q Question) SetAnswerInt(answer int) {
 	if q.Ptr == 0 {
@@ -417,24 +417,23 @@ func logcbTrampoline(_ purego.CDecl, ctx uintptr, level int32, format uintptr, a
 	set.mu.RLock()
 	cb := set.log
 	set.mu.RUnlock()
-	if cb == nil || format == 0 || lib.LibcVsnprintf == nil {
+	if cb == nil || format == 0 || lib.LibcVasprintf == nil {
 		return
 	}
 
-	// First pass: get the required buffer size.
-	n := lib.LibcVsnprintf(0, 0, format, ap)
-	if n <= 0 {
+	// vasprintf allocates the buffer in a single pass, so the va_list is
+	// only consumed once.
+	var bufPtr uintptr
+	n := lib.LibcVasprintf(&bufPtr, format, ap)
+	if n <= 0 || bufPtr == 0 {
 		return
 	}
-
-	buf := make([]byte, int(n)+1)
-	lib.LibcVsnprintf(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), format, ap)
-	runtime.KeepAlive(buf)
+	defer lib.Free(bufPtr)
 
 	if level < 0 {
 		return
 	}
-	cb(LogLevel(uint(level)), string(buf[:n]))
+	cb(LogLevel(uint(level)), lib.PtrToString(bufPtr))
 }
 
 func (h *handle) setCallbackFunc(

@@ -311,11 +311,11 @@ type FileConflict interface {
 
 // cFileConflict mirrors alpm_fileconflict_t { char *target; alpm_fileconflicttype_t type; char *file; char *ctarget; }.
 type cFileConflict struct {
-	target  uintptr
-	type_   int32
-	_       [4]byte // padding to align file pointer
-	file    uintptr
-	ctarget uintptr
+	target       uintptr
+	conflictType int32
+	_            [4]byte // padding to align file pointer
+	file         uintptr
+	ctarget      uintptr
 }
 
 type fileConflict struct {
@@ -344,7 +344,7 @@ func (f *fileConflict) GetType() FileConflictType {
 	if f.ptr == 0 {
 		return 0
 	}
-	return FileConflictType(f.c().type_)
+	return FileConflictType(f.c().conflictType)
 }
 
 func (f *fileConflict) GetFile() string {
