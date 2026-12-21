@@ -82,11 +82,14 @@ func (t *transaction) runWithData(fn func(uintptr, *uintptr) int32, name string,
 }
 
 // NewTransaction creates a new transaction for the given handle
-func NewTransaction(h Handle) Transaction {
-	handle := h.(*handle)
+func NewTransaction(h Handle) (Transaction, error) {
+	handle, ok := h.(*handle)
+	if !ok {
+		return nil, ErrInvalidHandle
+	}
 	return &transaction{
 		handle: handle,
-	}
+	}, nil
 }
 
 func (t *transaction) Init(flags TransactionFlag) error {
@@ -144,7 +147,10 @@ func (t *transaction) AddPkg(pkg Package) error {
 		return stderrors.New("missing function: alpm_add_pkg")
 	}
 
-	pkgImpl := pkg.(*package_)
+	pkgImpl, ok := pkg.(*package_)
+	if !ok {
+		return ErrInvalidPackage
+	}
 	result := lib.AlpmAddPkg(t.handle.ptr, pkgImpl.ptr)
 	if result != 0 {
 		return t.handle.transErr(ErrAddPackageFailed)
@@ -162,7 +168,10 @@ func (t *transaction) RemovePkg(pkg Package) error {
 		return stderrors.New("missing function: alpm_remove_pkg")
 	}
 
-	pkgImpl := pkg.(*package_)
+	pkgImpl, ok := pkg.(*package_)
+	if !ok {
+		return ErrInvalidPackage
+	}
 	result := lib.AlpmRemovePkg(t.handle.ptr, pkgImpl.ptr)
 	if result != 0 {
 		return t.handle.transErr(ErrRemovePackageFailed)

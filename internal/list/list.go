@@ -6,6 +6,13 @@ import (
 	"github.com/Jguer/dyalpm/internal/lib"
 )
 
+// listNode mirrors the C struct alpm_list_t.
+type listNode struct {
+	data uintptr
+	prev uintptr
+	next uintptr
+}
+
 // List represents an ALPM list node
 type List struct {
 	ptr uintptr
@@ -28,23 +35,21 @@ func (l *List) Ptr() uintptr {
 }
 
 // Data returns the data pointer from the list node
+//go:nocheckptr
 func (l *List) Data() uintptr {
 	if l.ptr == 0 {
 		return 0
 	}
-	base := unsafe.Pointer(l.ptr)
-	return *(*uintptr)(base)
+	return (*listNode)(unsafe.Pointer(l.ptr)).data
 }
 
 // Next returns the next node in the list
+//go:nocheckptr
 func (l *List) Next() *List {
 	if l.ptr == 0 {
 		return nil
 	}
-	// alpm_list_t structure: data (0), prev (8), next (16)
-	// We want offset 16 (2*ptrSize) for next
-	base := unsafe.Pointer(l.ptr)
-	nextPtr := *(*uintptr)(unsafe.Add(base, 2*unsafe.Sizeof(uintptr(0))))
+	nextPtr := (*listNode)(unsafe.Pointer(l.ptr)).next
 	if nextPtr == 0 {
 		return nil
 	}

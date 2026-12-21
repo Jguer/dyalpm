@@ -12,6 +12,16 @@ import (
 	"github.com/Jguer/dyalpm/internal/lib"
 )
 
+// LogLevel represents logging level
+type LogLevel uint
+
+const (
+	LogError   LogLevel = 1
+	LogWarning LogLevel = 1 << 1
+	LogDebug   LogLevel = 1 << 2
+	LogFunc    LogLevel = 1 << 3
+)
+
 // DownloadEventType corresponds to alpm_download_event_type_t.
 type DownloadEventType int32
 
@@ -101,6 +111,7 @@ func clampIntToInt32(value int) int32 {
 }
 
 // SetAnswerInt sets the question's "answer" field. The meaning depends on q.Type.
+//go:nocheckptr
 func (q Question) SetAnswerInt(answer int) {
 	if q.Ptr == 0 {
 		return
@@ -289,6 +300,7 @@ func dlcbTrampoline(_ purego.CDecl, ctx uintptr, filename uintptr, event int32, 
 	})
 }
 
+//go:nocheckptr
 func decodeDownloadEventData(t DownloadEventType, data uintptr) (DownloadEventData, uintptr) {
 	if data == 0 {
 		return nil, 0
@@ -330,6 +342,7 @@ func fetchcbTrampoline(_ purego.CDecl, ctx uintptr, url uintptr, localpath uintp
 	return clampIntToInt32(res)
 }
 
+//go:nocheckptr
 func eventcbTrampoline(_ purego.CDecl, ctx uintptr, eventPtr uintptr) {
 	callbackSetsMu.RLock()
 	set := callbackSets[ctx]
@@ -349,6 +362,7 @@ func eventcbTrampoline(_ purego.CDecl, ctx uintptr, eventPtr uintptr) {
 	cb(Event{Type: typ, Ptr: eventPtr})
 }
 
+//go:nocheckptr
 func questioncbTrampoline(_ purego.CDecl, ctx uintptr, questionPtr uintptr) {
 	callbackSetsMu.RLock()
 	set := callbackSets[ctx]
@@ -407,21 +421,20 @@ func logcbTrampoline(_ purego.CDecl, ctx uintptr, level int32, format uintptr, a
 		return
 	}
 
-	buf := make([]byte, 4096)
-	n := lib.LibcVsnprintf(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), format, ap)
-	runtime.KeepAlive(buf)
+	// First pass: get the required buffer size.
+	n := lib.LibcVsnprintf(0, 0, format, ap)
 	if n <= 0 {
 		return
 	}
 
-	length := min(int(n),
-		// vsnprintf returns the would-be length on truncation
-		len(buf)-1)
+	buf := make([]byte, int(n)+1)
+	lib.LibcVsnprintf(uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), format, ap)
+	runtime.KeepAlive(buf)
 
 	if level < 0 {
 		return
 	}
-	cb(LogLevel(uint(level)), string(buf[:length]))
+	cb(LogLevel(uint(level)), string(buf[:n]))
 }
 
 func (h *handle) setCallbackFunc(

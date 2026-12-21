@@ -99,18 +99,7 @@ func TestHandleCallbacks_FetchPkgURL_HttpServer(t *testing.T) {
 		t.Fatalf("failed to set cache dirs: %v", err)
 	}
 
-	var downloadCalls int32
 	var fetchCalls int32
-	var progressCalls int32
-
-	if err := h.SetDownloadCallbackFunc(func(ev DownloadEvent) {
-		atomic.AddInt32(&downloadCalls, 1)
-	}); err != nil {
-		t.Fatalf("failed to set download callback: %v", err)
-	}
-	defer func() {
-		_ = h.SetDownloadCallbackFunc(nil)
-	}()
 
 	if err := h.SetFetchCallbackFunc(func(url string, localpath string, force bool) int {
 		atomic.AddInt32(&fetchCalls, 1)
@@ -145,38 +134,25 @@ func TestHandleCallbacks_FetchPkgURL_HttpServer(t *testing.T) {
 		_ = h.SetFetchCallbackFunc(nil)
 	}()
 
-	if err := h.SetProgressCallbackFunc(func(progress int32, pkgName string, percent int, howmany uint64, current uint64) {
-		atomic.AddInt32(&progressCalls, 1)
-	}); err != nil {
-		t.Fatalf("failed to set progress callback: %v", err)
-	}
-	defer func() {
-		_ = h.SetProgressCallbackFunc(nil)
-	}()
-
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("integration package payload"))
 	}))
 	defer server.Close()
 
-	fetchedPath, err := h.FetchPkgURL(server.URL + "/pkg-0-any.pkg.tar.zst")
+	fetchedPaths, err := h.FetchPkgURL(server.URL + "/pkg-0-any.pkg.tar.zst")
 	if err != nil {
 		t.Fatalf("FetchPkgURL failed: %v", err)
 	}
-	if fetchedPath == "" {
-		t.Fatalf("FetchPkgURL returned empty path")
+	if len(fetchedPaths) == 0 {
+		t.Fatalf("FetchPkgURL returned no paths")
 	}
-	if _, err := os.Stat(fetchedPath); err != nil {
-		t.Fatalf("fetched file path does not exist: %s (%v)", fetchedPath, err)
+	for _, path := range fetchedPaths {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("fetched file path does not exist: %s (%v)", path, err)
+		}
 	}
 
 	if fetchCalls == 0 {
 		t.Fatalf("expected fetch callback to be invoked")
-	}
-	if downloadCalls == 0 {
-		t.Logf("download callback did not fire when fetch callback handled download")
-	}
-	if progressCalls == 0 {
-		t.Logf("progress callback did not fire for this invocation")
 	}
 }

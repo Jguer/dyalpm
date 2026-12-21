@@ -239,7 +239,7 @@ func (h *handle) SetAssumeInstalled(deps []Dependency) error {
 	if h.ptr == 0 {
 		return dyerrors.ErrHandleNull
 	}
-	if lib.AlpmOptionSetNoassumeInstalled == nil {
+	if lib.AlpmOptionSetAssumeInstalled == nil {
 		return unavailable("alpm_option_set_assumeinstalled")
 	}
 
@@ -251,7 +251,7 @@ func (h *handle) SetAssumeInstalled(deps []Dependency) error {
 	}
 	defer alpmList.Free()
 
-	if lib.AlpmOptionSetNoassumeInstalled(h.ptr, alpmList.Ptr()) != 0 {
+	if lib.AlpmOptionSetAssumeInstalled(h.ptr, alpmList.Ptr()) != 0 {
 		return dyerrors.NewError(h.Errno(), "failed to set option dependency list")
 	}
 	return nil

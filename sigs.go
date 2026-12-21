@@ -62,6 +62,7 @@ type alpmSigresultT struct {
 	Validity    int32
 }
 
+//go:nocheckptr
 func decodeSigList(sigList *alpmSiglistT) SigList {
 	if sigList.Count == 0 || sigList.Results == 0 {
 		return SigList{}
