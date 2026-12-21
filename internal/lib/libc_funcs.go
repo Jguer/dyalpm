@@ -4,9 +4,11 @@ import "github.com/ebitengine/purego"
 
 var (
 	LibcFree func(ptr uintptr)
-	// LibcVsnprintf formats a message into buf using a forwarded va_list (ap).
-	// Used to bridge libalpm's log callback, whose final argument is a va_list.
-	LibcVsnprintf func(buf uintptr, size uintptr, format uintptr, ap uintptr) int32
+	// LibcVasprintf formats a message using a forwarded va_list (ap) and
+	// allocates the buffer automatically. Used to bridge libalpm's log
+	// callback, whose final argument is a va_list. Returns the number of
+	// bytes written and sets strp to the allocated buffer.
+	LibcVasprintf func(strp *uintptr, format uintptr, ap uintptr) int32
 )
 
 func registerLibcFuncs() {
@@ -18,5 +20,5 @@ func registerLibcFuncs() {
 		}
 	}
 	tryRegister(&LibcFree, libc, "free")
-	tryRegister(&LibcVsnprintf, libc, "vsnprintf")
+	tryRegister(&LibcVasprintf, libc, "vasprintf")
 }
