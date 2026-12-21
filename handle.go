@@ -122,7 +122,7 @@ type Handle interface {
 	// Utils
 	LogAction(prefix, message string) error
 	Unlock() error
-	FetchPkgURL(url string) (string, error)
+	FetchPkgURL(url string) ([]string, error)
 	FindGroupPkgs(dbs []Database, name string) ([]Package, error)
 	ExtractKeyID(identifier string, sig []byte) ([]string, error)
 	InterruptTransaction() error
@@ -468,19 +468,19 @@ func (h *handle) Unlock() error {
 	return nil
 }
 
-func (h *handle) FetchPkgURL(url string) (string, error) {
+func (h *handle) FetchPkgURL(url string) ([]string, error) {
 	if h.ptr == 0 {
-		return "", dyerrors.ErrHandleNull
+		return nil, dyerrors.ErrHandleNull
 	}
 	if lib.AlpmFetchPkgurl == nil {
-		return "", stderrors.New("missing function: alpm_fetch_pkgurl")
+		return nil, stderrors.New("missing function: alpm_fetch_pkgurl")
 	}
 
 	// alpm_fetch_pkgurl(handle, urls_list, &fetched_list)
 	cURL := lib.CString(url)
 	urlList := alpmlist.Add(nil, uintptr(unsafe.Pointer(&cURL[0])))
 	if urlList == nil {
-		return "", stderrors.New("failed to create URL list")
+		return nil, stderrors.New("failed to create URL list")
 	}
 	defer urlList.Free()
 
@@ -489,17 +489,17 @@ func (h *handle) FetchPkgURL(url string) (string, error) {
 	runtime.KeepAlive(cURL)
 
 	if r1 != 0 {
-		return "", stderrors.New("failed to fetch package URL")
+		return nil, stderrors.New("failed to fetch package URL")
 	}
 
 	if fetchedListPtr == 0 {
-		return "", nil
+		return nil, nil
 	}
 
-	// The fetched paths are strdup'd for us. Return the first (we asked for one URL).
+	// The fetched paths are strdup'd for us. Copy them all out, then free.
 	fetchedList := alpmlist.NewList(fetchedListPtr)
 	defer freeItems(fetchedList, lib.Free)
-	return lib.PtrToString(fetchedList.Data()), nil
+	return collectList(fetchedList, lib.PtrToString), nil
 }
 
 func (h *handle) InterruptTransaction() error {

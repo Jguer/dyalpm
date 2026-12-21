@@ -81,6 +81,7 @@ type cDepend struct {
 	Mod      int32
 }
 
+//go:nocheckptr
 func (d *dependency) c() *cDepend {
 	return (*cDepend)(unsafe.Pointer(d.ptr))
 }
@@ -175,6 +176,13 @@ type DepMissing interface {
 	Free()
 }
 
+// cDepMissing mirrors alpm_depmissing_t { char *target; alpm_depend_t *depend; char *causingpkg; }.
+type cDepMissing struct {
+	target     uintptr
+	depend     uintptr
+	causingpkg uintptr
+}
+
 type depMissing struct {
 	ptr uintptr
 }
@@ -185,32 +193,30 @@ func newDepMissing(ptr uintptr) *depMissing {
 	}
 }
 
+//go:nocheckptr
+func (d *depMissing) c() *cDepMissing {
+	return (*cDepMissing)(unsafe.Pointer(d.ptr))
+}
+
 func (d *depMissing) GetTarget() string {
 	if d.ptr == 0 {
 		return ""
 	}
-	// struct _alpm_depmissing_t { char *target; alpm_depend_t *depend; char *causingpkg; }
-	base := unsafe.Pointer(d.ptr)
-	targetPtr := *(*uintptr)(base)
-	return lib.PtrToString(targetPtr)
+	return lib.PtrToString(d.c().target)
 }
 
 func (d *depMissing) GetDepend() Dependency {
 	if d.ptr == 0 {
 		return nil
 	}
-	base := unsafe.Pointer(d.ptr)
-	depPtr := *(*uintptr)(unsafe.Add(base, unsafe.Sizeof(uintptr(0))))
-	return newDependency(depPtr)
+	return newDependency(d.c().depend)
 }
 
 func (d *depMissing) GetCausingPkg() string {
 	if d.ptr == 0 {
 		return ""
 	}
-	base := unsafe.Pointer(d.ptr)
-	pkgPtr := *(*uintptr)(unsafe.Add(base, 2*unsafe.Sizeof(uintptr(0))))
-	return lib.PtrToString(pkgPtr)
+	return lib.PtrToString(d.c().causingpkg)
 }
 
 func (d *depMissing) Free() {
@@ -232,6 +238,13 @@ type Conflict interface {
 	Free()
 }
 
+// cConflict mirrors alpm_conflict_t { alpm_pkg_t *package1; alpm_pkg_t *package2; alpm_depend_t *reason; }.
+type cConflict struct {
+	package1 uintptr
+	package2 uintptr
+	reason   uintptr
+}
+
 type conflict struct {
 	ptr uintptr
 }
@@ -242,31 +255,30 @@ func newConflict(ptr uintptr) *conflict {
 	}
 }
 
-// field returns the i-th pointer of
-// struct _alpm_conflict_t { alpm_pkg_t *package1; alpm_pkg_t *package2; alpm_depend_t *reason; }
-func (c *conflict) field(i uintptr) uintptr {
-	return *(*uintptr)(unsafe.Add(unsafe.Pointer(c.ptr), i*unsafe.Sizeof(uintptr(0))))
+//go:nocheckptr
+func (c *conflict) c() *cConflict {
+	return (*cConflict)(unsafe.Pointer(c.ptr))
 }
 
 func (c *conflict) GetPackage1() string {
 	if c.ptr == 0 {
 		return ""
 	}
-	return newPackage(c.field(0), nil).Name()
+	return newPackage(c.c().package1, nil).Name()
 }
 
 func (c *conflict) GetPackage2() string {
 	if c.ptr == 0 {
 		return ""
 	}
-	return newPackage(c.field(1), nil).Name()
+	return newPackage(c.c().package2, nil).Name()
 }
 
 func (c *conflict) GetReason() Dependency {
 	if c.ptr == 0 {
 		return nil
 	}
-	return newDependency(c.field(2))
+	return newDependency(c.c().reason)
 }
 
 func (c *conflict) Free() {
@@ -297,6 +309,15 @@ type FileConflict interface {
 	Free()
 }
 
+// cFileConflict mirrors alpm_fileconflict_t { char *target; alpm_fileconflicttype_t type; char *file; char *ctarget; }.
+type cFileConflict struct {
+	target  uintptr
+	type_   int32
+	_       [4]byte // padding to align file pointer
+	file    uintptr
+	ctarget uintptr
+}
+
 type fileConflict struct {
 	ptr uintptr
 }
@@ -307,42 +328,37 @@ func newFileConflict(ptr uintptr) *fileConflict {
 	}
 }
 
+//go:nocheckptr
+func (f *fileConflict) c() *cFileConflict {
+	return (*cFileConflict)(unsafe.Pointer(f.ptr))
+}
+
 func (f *fileConflict) GetTarget() string {
 	if f.ptr == 0 {
 		return ""
 	}
-	// struct _alpm_fileconflict_t { char *target; type; char *file; char *ctarget; }
-	base := unsafe.Pointer(f.ptr)
-	targetPtr := *(*uintptr)(base)
-	return lib.PtrToString(targetPtr)
+	return lib.PtrToString(f.c().target)
 }
 
 func (f *fileConflict) GetType() FileConflictType {
 	if f.ptr == 0 {
 		return 0
 	}
-	base := unsafe.Pointer(f.ptr)
-	// alpm_fileconflicttype_t is a 4-byte enum followed by padding.
-	typeVal := *(*int32)(unsafe.Add(base, unsafe.Sizeof(uintptr(0))))
-	return FileConflictType(typeVal)
+	return FileConflictType(f.c().type_)
 }
 
 func (f *fileConflict) GetFile() string {
 	if f.ptr == 0 {
 		return ""
 	}
-	base := unsafe.Pointer(f.ptr)
-	filePtr := *(*uintptr)(unsafe.Add(base, 2*unsafe.Sizeof(uintptr(0))))
-	return lib.PtrToString(filePtr)
+	return lib.PtrToString(f.c().file)
 }
 
 func (f *fileConflict) GetCTarget() string {
 	if f.ptr == 0 {
 		return ""
 	}
-	base := unsafe.Pointer(f.ptr)
-	ctargetPtr := *(*uintptr)(unsafe.Add(base, 3*unsafe.Sizeof(uintptr(0))))
-	return lib.PtrToString(ctargetPtr)
+	return lib.PtrToString(f.c().ctarget)
 }
 
 func (f *fileConflict) Free() {
@@ -368,19 +384,28 @@ func (h *handle) CheckDeps(pkgs []Package, remPkgs []Package, upgradePkgs []Pack
 
 	var pkgList, remPkgList, upgradePkgList *alpmlist.List
 	for _, p := range pkgs {
-		pkgImpl, _ := p.(*package_)
+		pkgImpl, ok := p.(*package_)
+		if !ok {
+			return nil, ErrInvalidPackage
+		}
 		pkgList = alpmlist.Add(pkgList, pkgImpl.ptr)
 	}
 	defer pkgList.Free()
 
 	for _, p := range remPkgs {
-		pkgImpl, _ := p.(*package_)
+		pkgImpl, ok := p.(*package_)
+		if !ok {
+			return nil, ErrInvalidPackage
+		}
 		remPkgList = alpmlist.Add(remPkgList, pkgImpl.ptr)
 	}
 	defer remPkgList.Free()
 
 	for _, p := range upgradePkgs {
-		pkgImpl, _ := p.(*package_)
+		pkgImpl, ok := p.(*package_)
+		if !ok {
+			return nil, ErrInvalidPackage
+		}
 		upgradePkgList = alpmlist.Add(upgradePkgList, pkgImpl.ptr)
 	}
 	defer upgradePkgList.Free()
@@ -418,7 +443,10 @@ func (h *handle) CheckConflicts(pkgs []Package) ([]Conflict, error) {
 
 	var pkgList *alpmlist.List
 	for _, p := range pkgs {
-		pkgImpl, _ := p.(*package_)
+		pkgImpl, ok := p.(*package_)
+		if !ok {
+			return nil, ErrInvalidPackage
+		}
 		pkgList = alpmlist.Add(pkgList, pkgImpl.ptr)
 	}
 	defer pkgList.Free()

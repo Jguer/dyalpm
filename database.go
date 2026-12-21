@@ -109,11 +109,6 @@ func (d *database) GetPkgCache() ([]Package, error) {
 // go-alpm/v2 compatible methods
 func (d *database) Name() string { return d.GetName() }
 
-func (d *database) Pkgs() []Package {
-	pkgs, _ := d.GetPkgCache()
-	return pkgs
-}
-
 func (d *database) Pkg(name string) Package {
 	pkg, err := d.GetPkg(name)
 	if err != nil {
@@ -406,6 +401,12 @@ type Group interface {
 	GetPackages() ([]Package, error)
 }
 
+// cGroup mirrors alpm_group_t { char *name; alpm_list_t *packages; }.
+type cGroup struct {
+	name     uintptr
+	packages uintptr
+}
+
 type group struct {
 	ptr    uintptr
 	handle *handle
@@ -418,23 +419,23 @@ func newGroup(ptr uintptr, h *handle) *group {
 	}
 }
 
+//go:nocheckptr
+func (g *group) c() *cGroup {
+	return (*cGroup)(unsafe.Pointer(g.ptr))
+}
+
 func (g *group) GetName() string {
 	if g.ptr == 0 {
 		return ""
 	}
-	// Group structure: char *name at offset 0
-	base := unsafe.Pointer(g.ptr)
-	namePtr := *(*uintptr)(base)
-	return lib.PtrToString(namePtr)
+	return lib.PtrToString(g.c().name)
 }
 
 func (g *group) GetPackages() ([]Package, error) {
 	if g.ptr == 0 {
 		return nil, ErrInvalidGroup
 	}
-	// Group structure: alpm_list_t *packages at offset of pointer size
-	base := unsafe.Pointer(g.ptr)
-	packagesPtr := *(*uintptr)(unsafe.Add(base, unsafe.Sizeof(uintptr(0))))
+	packagesPtr := g.c().packages
 	if packagesPtr == 0 {
 		return []Package{}, nil
 	}

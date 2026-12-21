@@ -69,11 +69,6 @@ func TestPackage_MetadataAndFileAccess(t *testing.T) {
 	if !pkgImpl.Contains(firstFile) {
 		t.Fatalf("package does not contain expected file: %s", firstFile)
 	}
-	if fileInfo, err := pkgImpl.ContainsFile(firstFile); err != nil {
-		t.Fatalf("ContainsFile(%q) failed: %v", firstFile, err)
-	} else if fileInfo == nil {
-		t.Fatalf("ContainsFile(%q) returned nil file info", firstFile)
-	}
 
 	// Ignore behavior should be updated through handle option helpers.
 	if err := h.SetIgnorePkgs([]string{pkg.Name()}); err != nil {
@@ -131,15 +126,12 @@ func TestPackage_MoreValueMethods(t *testing.T) {
 	_ = pkgImpl.Packager()
 	_ = pkgImpl.URL()
 	_ = pkgImpl.Base64Sig()
-	_ = pkgImpl.Base64Signature()
 	_ = pkgImpl.PkgValidation()
-	_ = pkgImpl.Validation()
 	if native := pkgImpl.NativeHandle(); native == nil {
 		t.Logf("native handle is nil for %s", pkg.Name())
 	}
 	_ = pkgImpl.Origin()
 	_ = pkgImpl.HasScriptlet()
-	_ = pkgImpl.Type()
 	backups := pkgImpl.Backup()
 	for _, b := range backups {
 		_ = b.Name()
@@ -174,10 +166,6 @@ func TestPackage_MoreValueMethods(t *testing.T) {
 	newPkg := pkgImpl.SyncGetNewVersion([]Database{syncDB})
 	if newPkg == nil {
 		t.Logf("SyncGetNewVersion returned nil package")
-	}
-	aliasedPkg := pkgImpl.SyncNewVersion([]Database{syncDB})
-	if newPkg != nil && aliasedPkg == nil {
-		t.Fatalf("SyncNewVersion should mirror SyncGetNewVersion behavior")
 	}
 
 	if signatures, err := pkgImpl.CheckPGPSignature(); err != nil {

@@ -29,9 +29,6 @@ type Package interface {
 	ShouldIgnore() bool
 }
 
-// Validation represents package validation status
-type Validation int
-
 // PkgValidation represents package validation status
 type PkgValidation int
 
@@ -243,6 +240,12 @@ type Backup interface {
 	Hash() string
 }
 
+// cBackup mirrors alpm_backup_t { char *name; char *hash; }.
+type cBackup struct {
+	name uintptr
+	hash uintptr
+}
+
 type backup struct {
 	ptr uintptr
 }
@@ -251,23 +254,23 @@ func newBackup(ptr uintptr) *backup {
 	return &backup{ptr: ptr}
 }
 
+//go:nocheckptr
+func (b *backup) c() *cBackup {
+	return (*cBackup)(unsafe.Pointer(b.ptr))
+}
+
 func (b *backup) Name() string {
 	if b.ptr == 0 {
 		return ""
 	}
-	base := unsafe.Pointer(b.ptr)
-	namePtr := *(*uintptr)(base)
-	return lib.PtrToString(namePtr)
+	return lib.PtrToString(b.c().name)
 }
 
 func (b *backup) Hash() string {
 	if b.ptr == 0 {
 		return ""
 	}
-	// hash is second pointer
-	base := unsafe.Pointer(b.ptr)
-	hashPtr := *(*uintptr)(unsafe.Add(base, unsafe.Sizeof(uintptr(0))))
-	return lib.PtrToString(hashPtr)
+	return lib.PtrToString(b.c().hash)
 }
 
 func (p *package_) Backup() []Backup {
@@ -317,6 +320,20 @@ func (f *file) Name() string { return f.name }
 func (f *file) Size() int64  { return f.size }
 func (f *file) Mode() uint32 { return f.mode }
 
+// cFileList mirrors alpm_filelist_t { size_t count; alpm_file_t *files; }.
+type cFileList struct {
+	count uintptr
+	files uintptr
+}
+
+// cFile mirrors alpm_file_t { char *name; off_t size; mode_t mode; }.
+type cFile struct {
+	name uintptr
+	size int64
+	mode uint32
+}
+
+//go:nocheckptr
 func (p *package_) Files() []File {
 	if p.ptr == 0 {
 		return []File{}
@@ -326,53 +343,23 @@ func (p *package_) Files() []File {
 		return []File{}
 	}
 
-	// alpm_filelist_t* returned
 	r1 := lib.AlpmPkgGetFiles(p.ptr)
 	if r1 == 0 {
 		return []File{}
 	}
 
-	// Read count (size_t)
-	// assuming size_t is uintptr size (safe assumption usually)
-	base := unsafe.Pointer(r1)
-	count := *(*uintptr)(base)
-	if count == 0 {
+	fl := (*cFileList)(unsafe.Pointer(r1))
+	if fl.count == 0 || fl.files == 0 {
 		return []File{}
 	}
 
-	// Read files pointer (alpm_file_t*)
-	filesPtr := *(*uintptr)(unsafe.Add(base, unsafe.Sizeof(uintptr(0))))
-	if filesPtr == 0 {
-		return []File{}
-	}
-
-	// Need alpm_file_t size
-	// struct { char *name; off_t size; mode_t mode; }
-	ptrSize := unsafe.Sizeof(uintptr(0))
-	offSize := unsafe.Sizeof(int64(0))   // assuming off_t is 64bit
-	modeSize := unsafe.Sizeof(uint32(0)) // assuming mode_t is 32bit
-
-	structSize := ptrSize + offSize + modeSize
-	// Add padding for alignment if needed
-	if structSize%ptrSize != 0 {
-		structSize += ptrSize - (structSize % ptrSize)
-	}
-
-	var files []File
-	filesBase := unsafe.Pointer(filesPtr)
-	for i := range count {
-		current := unsafe.Add(filesBase, i*structSize)
-
-		namePtr := *(*uintptr)(current)
-		name := lib.PtrToString(namePtr)
-
-		size := *(*int64)(unsafe.Add(current, ptrSize))
-		mode := *(*uint32)(unsafe.Add(current, ptrSize+offSize))
-
+	cFiles := unsafe.Slice((*cFile)(unsafe.Pointer(fl.files)), fl.count)
+	files := make([]File, 0, fl.count)
+	for _, cf := range cFiles {
 		files = append(files, &file{
-			name: name,
-			size: size,
-			mode: mode,
+			name: lib.PtrToString(cf.name),
+			size: cf.size,
+			mode: cf.mode,
 		})
 	}
 
@@ -551,6 +538,7 @@ func (p *package_) CheckPGPSignature() (SigList, error) {
 	return checkPGPSignature(p.ptr, lib.AlpmPkgCheckPGPSignature, "alpm_pkg_check_pgp_signature")
 }
 
+//go:nocheckptr
 func (p *package_) Sig() ([]byte, error) {
 	if p.ptr == 0 {
 		return nil, ErrInvalidPackage
@@ -565,8 +553,11 @@ func (p *package_) Sig() ([]byte, error) {
 	var sigPtr uintptr
 	var sigLen uintptr
 	result := lib.AlpmPkgGetSig(p.ptr, &sigPtr, &sigLen)
-	if result != 0 || sigPtr == 0 || sigLen == 0 {
-		return nil, nil // No signature or error
+	if result != 0 {
+		return nil, stderrors.New("failed to get package signature")
+	}
+	if sigPtr == 0 || sigLen == 0 {
+		return nil, nil // No signature
 	}
 
 	// The buffer is malloc'd for us: copy it, then free it.
@@ -601,6 +592,13 @@ func (p *package_) PkgValidation() PkgValidation {
 	return PkgValidation(result)
 }
 
+// cXData mirrors alpm_pkg_xdata_t { char *name; char *value; }.
+type cXData struct {
+	name  uintptr
+	value uintptr
+}
+
+//go:nocheckptr
 func (p *package_) XData() []string {
 	if p.ptr == 0 {
 		return nil
@@ -612,8 +610,8 @@ func (p *package_) XData() []string {
 
 	// Items are alpm_pkg_xdata_t { char *name; char *value; }, returned as "name=value".
 	return collectList(alpmlist.NewList(lib.AlpmPkgGetXdata(p.ptr)), func(ptr uintptr) string {
-		kv := (*[2]uintptr)(unsafe.Pointer(ptr))
-		return lib.PtrToString(kv[0]) + "=" + lib.PtrToString(kv[1])
+		kv := (*cXData)(unsafe.Pointer(ptr))
+		return lib.PtrToString(kv.name) + "=" + lib.PtrToString(kv.value)
 	})
 }
 
@@ -720,10 +718,6 @@ func (r *changelogReader) Close() error {
 	return nil
 }
 
-func (p *package_) Validation() Validation {
-	return Validation(p.PkgValidation())
-}
-
 func (p *package_) Base() string {
 	if p.ptr == 0 {
 		return ""
@@ -744,10 +738,6 @@ func (p *package_) FileName() string {
 	}
 	result := lib.AlpmPkgGetFilename(p.ptr)
 	return lib.PtrToString(result)
-}
-
-func (p *package_) Base64Signature() string {
-	return p.Base64Sig()
 }
 
 func (p *package_) SHA256Sum() string {
@@ -781,27 +771,6 @@ func (p *package_) URL() string {
 	}
 	result := lib.AlpmPkgGetURL(p.ptr)
 	return lib.PtrToString(result)
-}
-
-func (p *package_) Type() string {
-	// Returns "pkg" for regular packages
-	return "pkg"
-}
-
-func (p *package_) ContainsFile(path string) (File, error) {
-	if p.Contains(path) {
-		files := p.Files()
-		for _, f := range files {
-			if f.Name() == path {
-				return f, nil
-			}
-		}
-	}
-	return nil, stderrors.New("file not found")
-}
-
-func (p *package_) SyncNewVersion(dbs []Database) Package {
-	return p.SyncGetNewVersion(dbs)
 }
 
 // toTime converts Unix timestamp to time.Time

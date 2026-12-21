@@ -17,7 +17,10 @@ func TestTransaction_PrepareReturnsMissingDeps(t *testing.T) {
 		t.Skip("glibc must be installed")
 	}
 
-	trans := NewTransaction(h)
+	trans, err := NewTransaction(h)
+	if err != nil {
+		t.Fatalf("NewTransaction failed: %v", err)
+	}
 	if err := trans.Init(TransFlagNoLock); err != nil {
 		t.Fatalf("Init failed: %v", err)
 	}

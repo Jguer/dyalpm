@@ -89,7 +89,7 @@ var (
 	AlpmOptionSetProgresscb         func(handle uintptr, cb uintptr, ctx uintptr) int32
 	AlpmOptionGetProgresscb         func(handle uintptr) uintptr
 	AlpmOptionGetProgresscbCtx      func(handle uintptr) uintptr
-	AlpmOptionSetNoassumeInstalled  func(handle uintptr, list uintptr) int32
+	AlpmOptionSetAssumeInstalled    func(handle uintptr, list uintptr) int32
 	AlpmOptionGetAssumeInstalled    func(handle uintptr) uintptr
 	AlpmOptionAddAssumeInstalled    func(handle uintptr, dep uintptr) int32
 	AlpmOptionRemoveAssumeInstalled func(handle uintptr, dep uintptr) int32
@@ -152,6 +152,7 @@ var (
 	AlpmFindDBSatisfier  func(handle uintptr, dbList uintptr, dep string) uintptr
 	AlpmComputeMd5sum    func(filename string) uintptr
 	AlpmComputeSha256sum func(filename string) uintptr
+	AlpmPkgVerCmp        func(a string, b string) int32
 	AlpmExtractKeyID     func(handle uintptr, identifier string, sig uintptr, sigLen int32, keys *uintptr) int32
 
 	AlpmPkgFind               func(list uintptr, name string) uintptr
@@ -294,7 +295,7 @@ func registerAlpmFuncs(library uintptr) {
 	tryRegister(&AlpmOptionSetProgresscb, library, "alpm_option_set_progresscb")
 	tryRegister(&AlpmOptionGetProgresscb, library, "alpm_option_get_progresscb")
 	tryRegister(&AlpmOptionGetProgresscbCtx, library, "alpm_option_get_progresscb_ctx")
-	tryRegister(&AlpmOptionSetNoassumeInstalled, library, "alpm_option_set_assumeinstalled")
+	tryRegister(&AlpmOptionSetAssumeInstalled, library, "alpm_option_set_assumeinstalled")
 	tryRegister(&AlpmOptionGetAssumeInstalled, library, "alpm_option_get_assumeinstalled")
 	tryRegister(&AlpmOptionAddAssumeInstalled, library, "alpm_option_add_assumeinstalled")
 	tryRegister(&AlpmOptionRemoveAssumeInstalled, library, "alpm_option_remove_assumeinstalled")
@@ -357,6 +358,7 @@ func registerAlpmFuncs(library uintptr) {
 	tryRegister(&AlpmFindDBSatisfier, library, "alpm_find_dbs_satisfier")
 	tryRegister(&AlpmComputeMd5sum, library, "alpm_compute_md5sum")
 	tryRegister(&AlpmComputeSha256sum, library, "alpm_compute_sha256sum")
+	tryRegister(&AlpmPkgVerCmp, library, "alpm_pkg_vercmp")
 	tryRegister(&AlpmExtractKeyID, library, "alpm_extract_keyid")
 
 	tryRegister(&AlpmPkgFind, library, "alpm_pkg_find")
